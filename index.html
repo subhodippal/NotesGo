@@ -171,11 +171,19 @@
         <header class="editor-top">
           <button class="icon-btn" id="edBack" type="button" aria-label="Back"><svg><use href="#i-back" /></svg></button>
           <span class="spacer"></span>
+          <button class="icon-btn" id="edFind" type="button" aria-label="Search in note"><svg><use href="#i-search" /></svg></button>
           <button class="icon-btn" id="edPin" type="button" aria-label="Pin"><svg><use href="#i-pin" /></svg></button>
           <button class="icon-btn" id="edShare" type="button" aria-label="Share"><svg><use href="#i-person-add" /></svg></button>
           <button class="icon-btn" id="edSecure" type="button" aria-label="Move to Secure folder"><svg><use href="#i-lock" /></svg></button>
           <button class="icon-btn" id="edMore" type="button" aria-label="More"><svg><use href="#i-more" /></svg></button>
         </header>
+        <div class="find-bar" id="findBar" hidden>
+          <input id="findInput" type="search" placeholder="Search in this note" autocomplete="off" enterkeyhint="search" />
+          <span class="find-count" id="findCount"></span>
+          <button class="icon-btn" id="findPrev" type="button" aria-label="Previous match"><svg viewBox="0 0 24 24"><path d="M7.41 15.41 12 10.83l4.59 4.58L18 14l-6-6-6 6z"/></svg></button>
+          <button class="icon-btn" id="findNext" type="button" aria-label="Next match"><svg viewBox="0 0 24 24"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"/></svg></button>
+          <button class="icon-btn" id="findClose" type="button" aria-label="Close search"><svg viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg></button>
+        </div>
         <div class="editor-body" id="edBody">
           <div class="ed-badges" id="edBadges"></div>
           <textarea id="edTitle" class="ed-title" placeholder="Title" rows="1" maxlength="500"></textarea>

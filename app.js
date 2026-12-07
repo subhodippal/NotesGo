@@ -2464,8 +2464,75 @@ function scheduleSave() {
   edTimer = setTimeout(flushEditor, 350);
 }
 
+// ---- search inside the open note (non-destructive highlights; secret text is never searched)
+const find = { ranges: [], i: -1 };
+function findClear() {
+  find.ranges = []; find.i = -1;
+  if (window.CSS && CSS.highlights) { CSS.highlights.delete('find-all'); CSS.highlights.delete('find-cur'); }
+  $('findCount').textContent = '';
+}
+function findClose() { $('findBar').hidden = true; $('findInput').value = ''; findClear(); }
+function findRun() {
+  findClear();
+  const q = $('findInput').value.trim().toLowerCase();
+  if (!q) return;
+  const hits = [];
+  // title (textarea): select-based
+  const tl = edTitle.value.toLowerCase();
+  for (let p = tl.indexOf(q); p >= 0; p = tl.indexOf(q, p + q.length)) hits.push({ title: true, at: p });
+  const w = document.createTreeWalker(edItems, NodeFilter.SHOW_TEXT, {
+    acceptNode: (n) => (n.parentElement && n.parentElement.closest('.secret, button, .secret-dots') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+  });
+  for (let n; (n = w.nextNode());) {
+    const t = n.nodeValue.toLowerCase();
+    for (let p = t.indexOf(q); p >= 0; p = t.indexOf(q, p + q.length)) {
+      const r = document.createRange(); r.setStart(n, p); r.setEnd(n, p + q.length); hits.push({ range: r });
+    }
+  }
+  find.ranges = hits;
+  if (window.CSS && CSS.highlights && window.Highlight) {
+    const rs = hits.filter((h) => h.range).map((h) => h.range);
+    if (rs.length) CSS.highlights.set('find-all', new Highlight(...rs));
+  }
+  find.i = hits.length ? 0 : -1;
+  findShow();
+}
+function findShow() {
+  const n = find.ranges.length;
+  $('findCount').textContent = n ? (find.i + 1) + '/' + n : ($('findInput').value.trim() ? '0' : '');
+  if (!n) return;
+  const h = find.ranges[find.i];
+  if (window.CSS && CSS.highlights && window.Highlight) CSS.highlights.delete('find-cur');
+  if (h.title) {
+    edTitle.scrollIntoView({ block: 'center' });
+  } else {
+    if (window.CSS && CSS.highlights && window.Highlight) CSS.highlights.set('find-cur', new Highlight(h.range));
+    const el = h.range.startContainer.parentElement;
+    if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+}
+function findStep(d) {
+  const n = find.ranges.length;
+  if (!n) return;
+  find.i = (find.i + d + n) % n;
+  findShow();
+}
+$('edFind').onclick = () => {
+  const bar = $('findBar');
+  bar.hidden = !bar.hidden;
+  if (bar.hidden) { findClose(); return; }
+  $('findInput').focus();
+  findRun();
+};
+$('findInput').addEventListener('input', findRun);
+$('findInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); findStep(e.shiftKey ? -1 : 1); } else if (e.key === 'Escape') findClose(); });
+$('findNext').onclick = () => findStep(1);
+$('findPrev').onclick = () => findStep(-1);
+$('findClose').onclick = findClose;
+
 function closeEditorNow() {
   const ed = S.ed;
+  findClose();
   hideCalcHint();
   $('editor').hidden = true;
   $('palette').hidden = true;
@@ -2591,6 +2658,7 @@ $('edMore').onclick = async () => {
     items = [
       ...(n && !ed.secure ? [['share', 'i-person-add', 'Share', { hint: sharesOf(n.id).length ? `Shared with ${plural(sharesOf(n.id).length, 'person', 'people')}` : 'Give view or edit access' }]] : []),
       ...(n && !ed.secure ? [[n.archived ? 'unarchive' : 'archive', n.archived ? 'i-unarchive' : 'i-archive', n.archived ? 'Unarchive' : 'Archive']] : []),
+      ...(n ? [['homenote', 'i-pin', store.get(HOME_KEY, '') === n.id ? 'Remove as home note' : 'Set as home note', { hint: 'Opens straight from the NotesGo icon shortcut' }]] : []),
       ...(n ? [['copy', 'i-copy', 'Make a copy']] : []),
       ['trash', 'i-trash', 'Delete', { danger: true }],
     ];
@@ -2600,6 +2668,11 @@ $('edMore').onclick = async () => {
   const id = ed.id;
   if (a === 'share') return shareSheet([id]);
   if (a === 'copy') return copyNote(id);
+  if (a === 'homenote') {
+    if (store.get(HOME_KEY, '') === id) { store.set(HOME_KEY, ''); return toast('Home note removed'); }
+    store.set(HOME_KEY, id);
+    return toast('Home note set. Long-press the NotesGo icon → "Home note" (drag it onto your home screen).');
+  }
   if (a === 'restore') {
     await restoreNotes([id]);
     ed.readonly = false;
@@ -3340,6 +3413,25 @@ async function startApp(user) {
   Cloud.startRealtime();
   Cloud.syncNow();
   resumeRecovery();
+  handleLaunch();
+}
+
+// ---- home-screen shortcuts (long-press the app icon): ?open=home, ?note=<id>, ?new=1|checklist
+const HOME_KEY = 'notesgo-home-note';
+let launchDone = false;
+async function handleLaunch() {
+  if (launchDone) return;
+  launchDone = true;
+  const q = new URLSearchParams(location.search);
+  const open = q.get('open'), noteId = q.get('note'), nw = q.get('new');
+  if (!open && !noteId && !nw) return;
+  history.replaceState(null, '', location.pathname + location.hash);
+  if (nw) return openEditor(null, { kind: nw === 'checklist' ? 'checklist' : 'text' });
+  const id = noteId || (open === 'home' ? store.get(HOME_KEY, '') : '');
+  if (!id) return toast('No home note yet. Open a note → ⋮ → Set as home note.');
+  const n = findNote(id);
+  if (!n || n.trashed) return toast('That note is no longer available.');
+  openEditor(id);
 }
 
 let reloadTimer = null;
