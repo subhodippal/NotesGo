@@ -719,7 +719,4 @@ font[color='#000001'] { color: var(--text); }
 .check-row input { width: 20px; height: 20px; accent-color: var(--primary); }
 
 /* Install button in the header */
-.install-btn { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px 0 11px; border-radius: 999px; font-weight: 700; font-size: 0.88rem; flex: none; }
-.install-btn svg { width: 19px; height: 19px; }
-@media (max-width: 380px) { .install-btn span { display: none; } .install-btn { width: 40px; padding: 0; justify-content: center; } }
 

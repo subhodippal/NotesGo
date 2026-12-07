@@ -110,7 +110,6 @@
             <h1 id="viewTitle">NotesGo</h1>
             <button class="status" id="syncStatus" type="button">Synced</button>
           </div>
-          <button class="glass-btn install-btn" id="installBtn" type="button" aria-label="Install app" hidden><svg><use href="#i-install" /></svg><span>Install</span></button>
           <button class="glass-btn round" id="themeBtn" type="button" aria-label="Switch light or dark mode"><svg><use href="#i-moon" /></svg></button>
           <button class="avatar-wrap" id="avatarBtn" type="button" aria-label="Account">
             <span class="user-avatar" id="avatar"></span><span class="online-dot" id="onlineDot"></span>
@@ -161,6 +160,7 @@
         </div>
         <div class="drawer-list" id="drawerList"></div>
         <div class="drawer-foot">
+          <button class="drawer-item" id="installBtn" type="button"><svg><use href="#i-install" /></svg><span>Install app</span></button>
           <button class="drawer-item" id="drawerTheme" type="button"><svg><use href="#i-moon" /></svg><span id="themeLabel">Theme: System</span></button>
           <button class="drawer-item danger" id="drawerOut" type="button"><svg><use href="#i-logout" /></svg><span>Sign out</span></button>
         </div>
@@ -219,6 +219,7 @@
     <script src="config.js"></script>
     <script src="db.js"></script>
     <script src="vault.js"></script>
+    <script src="devlock.js"></script>
     <script src="sync.js"></script>
     <script src="app.js"></script>
   </body>

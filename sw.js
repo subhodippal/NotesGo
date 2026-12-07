@@ -1,7 +1,7 @@
 // Service worker: caches the app files so it opens offline once installed.
 // Only runs when hosted (http/https), e.g. on GitHub Pages — browsers don't allow it on file://.
 // Files are fetched network-first, so edits show up on the next online visit; bump CACHE if you add/rename files.
-const CACHE = 'notesgo-v24';
+const CACHE = 'notesgo-v25';
 const FILES = [
   './',
   './index.html',
@@ -9,6 +9,7 @@ const FILES = [
   './config.js',
   './db.js',
   './vault.js',
+  './devlock.js',
   './sync.js',
   './app.js',
   './vendor/supabase.js',

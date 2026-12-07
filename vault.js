@@ -113,6 +113,17 @@ const Vault = (() => {
     keyId = kid;
   }
 
+  /** Raw key bytes (base64) so the device-lock feature can wrap them. Only call while unlocked. */
+  async function exportRaw() {
+    if (!key) throw new Error('locked');
+    return { raw: toB64(await crypto.subtle.exportKey('raw', key)), keyId };
+  }
+
+  async function importRaw(rawB64, kid) {
+    const k = await crypto.subtle.importKey('raw', fromB64(rawB64), { name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
+    return { key: k, keyId: kid };
+  }
+
   function lock() {
     key = null;
     keyId = null;
@@ -144,6 +155,8 @@ const Vault = (() => {
     create,
     unlock,
     activate,
+    exportRaw,
+    importRaw,
     lock,
     makeRecovery,
     recoveryKid,

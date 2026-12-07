@@ -629,8 +629,9 @@ function render() {
     $('emptyTrash').onclick = emptyTrash;
   } else if (S.view === 'secure' && Vault.unlocked) {
     banner.hidden = false;
-    banner.innerHTML = `${icon('i-unlock')}<span style="flex:1">Unlocked. Notes here are encrypted on your device.</span><button class="btn btn-sm btn-ghost" id="lockNow">Lock</button>`;
+    banner.innerHTML = `${icon('i-unlock')}<span style="flex:1">Unlocked. Notes here are encrypted on your device.</span><button class="btn btn-sm btn-ghost" id="devLockBtn" hidden>Phone lock</button><button class="btn btn-sm btn-ghost" id="lockNow">Lock</button>`;
     $('lockNow').onclick = () => lockVault();
+    setupDevLockButton();
   }
 
   const empty = $('empty');
@@ -813,13 +814,13 @@ $('drawerTheme').onclick = () => {
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyTheme(store.get('notesgo-theme', '')));
 
 
-/* ---------- Install (button in the header) ---------- */
+/* ---------- Install (item in the side panel) ---------- */
 let installEvent = null;
 const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 function renderInstall() {
-  // Chrome/Edge/Brave/Android: when the browser offers install. iPhone/iPad: show how to add to Home Screen.
-  $('installBtn').hidden = isStandalone() || !(installEvent || isIOS);
+  // Always offered (unless this is already the installed app), so it never disappears after an uninstall.
+  $('installBtn').hidden = isStandalone();
 }
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
@@ -833,16 +834,27 @@ window.addEventListener('appinstalled', () => {
 });
 $('installBtn').onclick = async () => {
   if (installEvent) {
-    installEvent.prompt();
-    await installEvent.userChoice;
+    const ev = installEvent;
+    ev.prompt(); // must run straight from the tap
+    popOverlay();
+    await ev.userChoice;
     installEvent = null;
     renderInstall();
     return;
   }
-  menuSheet('Install NotesGo', [
-    ['ok', 'i-install', 'Tap the Share button', { hint: 'In Safari, the square with an arrow at the bottom' }],
-    ['ok', 'i-plus', 'Choose “Add to Home Screen”', { hint: 'NotesGo then opens like an app and works offline' }],
-  ]);
+  await popOverlay();
+  menuSheet(
+    'Install NotesGo',
+    isIOS
+      ? [
+          ['ok', 'i-install', 'Tap the Share button', { hint: 'In Safari, the square with an arrow at the bottom' }],
+          ['ok', 'i-plus', 'Choose “Add to Home Screen”', { hint: 'NotesGo then opens like an app and works offline' }],
+        ]
+      : [
+          ['ok', 'i-install', 'Open the browser menu (⋮)', { hint: 'Top-right in Chrome, Edge or Brave' }],
+          ['ok', 'i-plus', 'Choose “Install app” or “Add to Home screen”', { hint: 'If you only see “Add to Home screen”, that installs it too' }],
+        ],
+  );
 };
 renderInstall();
 
@@ -2783,11 +2795,35 @@ function unlockSheet(rec) {
        <form id="vf">${pwField('p1', 'Password', true)}
        <div class="err" id="verr"></div>
        <div class="sheet-actions"><button class="btn btn-ghost" type="button" data-cancel>Cancel</button>
-       <button class="btn btn-gradient" type="submit">Unlock</button></div>
+<button class="btn btn-gradient" type="submit">Unlock</button></div>
+       <div class="sheet-actions" id="devRow" hidden><button class="btn btn-ghost" type="button" id="devUnlock" style="flex:1">${icon('i-unlock')}Use phone lock</button></div>
        <div style="text-align:center;margin-top:10px"><button class="link-btn" type="button" data-forgot>Forgot password?</button></div></form>`,
       () => resolve(ok),
     );
     el.querySelector('[data-cancel]').onclick = () => closeSheet();
+    const phoneUnlock = async () => {
+      const err = el.querySelector('#verr');
+      const got = await DevLock.unlock(S.user.id);
+      if (!got) return (err.textContent = 'Phone lock was cancelled. You can type your password instead.');
+      if (got.keyId !== (await Vault.idFor(rec.salt))) {
+        // The password was changed since phone lock was set up.
+        await DevLock.remove(S.user.id);
+        el.querySelector('#devRow').hidden = true;
+        return (err.textContent = 'Your password changed. Enter it once, then turn phone lock on again.');
+      }
+      Vault.activate(got.key, got.keyId);
+      S.failedUnlocks = 0;
+      ok = true;
+      await decryptAll();
+      ensureRecovery();
+      closeSheet();
+    };
+    DevLock.enabled(S.user.id).then((on) => {
+      if (!on) return;
+      el.querySelector('#devRow').hidden = false;
+      el.querySelector('#devUnlock').onclick = phoneUnlock;
+      phoneUnlock();
+    });
     el.querySelector('[data-forgot]').onclick = () => forgotPasswordSheet();
     el.querySelector('#vf').onsubmit = async (e) => {
       e.preventDefault();
@@ -2836,6 +2872,34 @@ async function rekeyVault(newPassword) {
     await persist(n);
   }
   await ensureRecovery();
+  await DevLock.remove(S.user.id);
+}
+
+/** Show the Phone lock on/off button in the Secure banner when this device supports it. */
+async function setupDevLockButton() {
+  const btn = $('devLockBtn');
+  if (!btn || !(await DevLock.available())) return;
+  const paint = async () => {
+    const on = await DevLock.enabled(S.user.id);
+    btn.textContent = on ? 'Phone lock: on' : 'Use phone lock';
+    return on;
+  };
+  await paint();
+  btn.hidden = false;
+  btn.onclick = async () => {
+    if (await DevLock.enabled(S.user.id)) {
+      await DevLock.remove(S.user.id);
+      toast('Phone lock turned off. Use your password to unlock.');
+    } else {
+      try {
+        const mode = await DevLock.enable(S.user.id, S.email);
+        toast(mode === 'prf' ? 'Phone lock on. Unlock with your fingerprint, face, pattern or PIN.' : 'Phone lock on for this device.');
+      } catch (e) {
+        if (e?.name !== 'NotAllowedError') toast(`Couldn't turn on phone lock: ${e.message || e}`);
+      }
+    }
+    paint();
+  };
 }
 
 /** Keep the email-recovery copy of the vault key up to date (needs the vault unlocked + online). */
@@ -2993,6 +3057,7 @@ async function setNewPasswordSheet(rkey) {
       } else {
         // Start the folder fresh with the new password (+ email recovery from now on).
         if (S.vault) await Cloud.deleteVault();
+        await DevLock.remove(S.user.id);
         const made = await Vault.create(p1);
         const res = await Cloud.createVault(made.record);
         S.vault = { ...(res.row || res.existing), synced: 1 };
